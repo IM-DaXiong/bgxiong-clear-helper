@@ -1,7 +1,5 @@
-mod appdata;
 mod browser;
 mod recycle_bin;
-mod registry;
 mod system;
 mod temp;
 mod thumbnail;
@@ -93,11 +91,6 @@ fn scan_category(
             } else {
                 system::scan_windows_logs_needs_admin()
             }
-        }
-        JunkCategory::AppCaches => appdata::scan_app_caches(cancel, progress),
-        JunkCategory::AppConfigs => appdata::scan_app_configs(cancel, progress),
-        JunkCategory::RegistryOrphans => {
-            registry::scan_registry_orphans(is_admin, cancel, progress)
         }
     }
 }

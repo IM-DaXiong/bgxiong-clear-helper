@@ -8,8 +8,7 @@ use eframe::egui;
 
 use crate::cleaner;
 use crate::models::{
-    AppPhase, BrowserSubKind, CategorySummary, CleanResult, ItemStatus, JunkCategory, JunkItem,
-    ScanProgress,
+    AppPhase, CategorySummary, CleanResult, ItemStatus, JunkCategory, JunkItem, ScanProgress,
 };
 use crate::scanner;
 use crate::util::{format_size, is_elevated, restart_as_admin};
@@ -112,46 +111,6 @@ impl ClearHelperApp {
                 item.selected = selected;
             }
         }
-    }
-
-    fn set_browser_sub_selection(
-        &mut self,
-        category: JunkCategory,
-        sub: BrowserSubKind,
-        selected: bool,
-    ) {
-        for item in &mut self.items {
-            if item.category == category
-                && item.browser_sub == Some(sub)
-                && item.can_clean(self.is_admin)
-            {
-                item.selected = selected;
-            }
-        }
-    }
-
-    fn is_browser_sub_fully_selected(&self, category: JunkCategory, sub: BrowserSubKind) -> bool {
-        let cleanable: Vec<_> = self
-            .items
-            .iter()
-            .filter(|i| {
-                i.category == category && i.browser_sub == Some(sub) && i.can_clean(self.is_admin)
-            })
-            .collect();
-        !cleanable.is_empty() && cleanable.iter().all(|i| i.selected)
-    }
-
-    fn browser_sub_count(&self, category: JunkCategory, sub: BrowserSubKind) -> usize {
-        self.items
-            .iter()
-            .filter(|i| i.category == category && i.browser_sub == Some(sub))
-            .count()
-    }
-
-    fn selected_has_registry(&self) -> bool {
-        self.items
-            .iter()
-            .any(|i| i.selected && i.can_clean(self.is_admin) && i.is_registry())
     }
 
     fn select_all_cleanable(&mut self) {
@@ -290,19 +249,12 @@ impl ClearHelperApp {
             .errors
             .iter()
             .any(|e| e.path.to_string_lossy() == "回收站");
-        let registry_backup_failed = result
-            .errors
-            .iter()
-            .any(|e| e.path.to_string_lossy() == "注册表备份");
 
         self.items.retain(|item| {
             if item.is_recycle_bin && had_recycle && !recycle_failed {
                 return false;
             }
             if item.selected && item.can_clean(self.is_admin) && !item.is_recycle_bin {
-                if item.is_registry() && registry_backup_failed {
-                    return true;
-                }
                 return failed_paths.contains(&item.path);
             }
             true
@@ -414,48 +366,17 @@ impl ClearHelperApp {
                 ui.label(format!("当前: {}", cat.label()));
             }
         });
-
-        if let Some(cat) = self.filter_category {
-            if cat.is_browser() {
-                ui.add_space(4.0);
-                ui.label("二级分类（勾选可批量选择该子类）:");
-                ui.horizontal_wrapped(|ui| {
-                    for &sub in BrowserSubKind::all() {
-                        let count = self.browser_sub_count(cat, sub);
-                        if count == 0 {
-                            continue;
-                        }
-                        let mut checked = self.is_browser_sub_fully_selected(cat, sub);
-                        let label = format!("{} ({})", sub.label(), count);
-                        if ui.checkbox(&mut checked, label).changed() {
-                            self.set_browser_sub_selection(cat, sub, checked);
-                        }
-                    }
-                });
-                ui.colored_label(
-                    egui::Color32::from_rgb(210, 153, 34),
-                    "清理 Cookie / 本地存储将退出网站登录。",
-                );
-            }
-            if cat == JunkCategory::RegistryOrphans {
-                ui.colored_label(
-                    egui::Color32::from_rgb(210, 153, 34),
-                    "失效注册表：清理前将备份到 %TEMP%\\bgxiong-reg-backup\\",
-                );
-            }
-        }
-
         ui.separator();
 
         let indices: Vec<usize> = self.filtered_indices().to_vec();
         let total = indices.len();
 
         if total == 0 {
-            ui.label("没有匹配的项目。");
+            ui.label("没有匹配的文件。");
             return;
         }
 
-        ui.label(format!("共 {} 项（虚拟滚动，仅渲染可见行）", total));
+        ui.label(format!("共 {} 个文件（虚拟滚动，仅渲染可见行）", total));
 
         ui.horizontal(|ui| {
             ui.strong("选");
@@ -476,56 +397,30 @@ impl ClearHelperApp {
                     let idx = indices[row];
                     let item = &mut self.items[idx];
                     let can_select = item.can_clean(self.is_admin);
-                    let sub_tag = item
-                        .browser_sub
-                        .map(|s| format!("[{}] ", s.short_label()))
-                        .unwrap_or_default();
-                    let app_tag = item
-                        .app_name
-                        .as_ref()
-                        .map(|a| format!("[{a}] "))
-                        .unwrap_or_default();
-                    let path_str = item.path.to_string_lossy().to_string();
-                    let hover = item
-                        .skip_reason
-                        .clone()
-                        .unwrap_or_else(|| path_str.clone());
-                    let display = format!("{sub_tag}{app_tag}{path_str}");
-                    let status = item.status;
-                    let status_text = match status {
-                        ItemStatus::Normal => item.status.label().to_string(),
-                        ItemStatus::NeedsAdmin => item
-                            .skip_reason
-                            .clone()
-                            .unwrap_or_else(|| "需管理员".into()),
-                        ItemStatus::Skipped => item
-                            .skip_reason
-                            .clone()
-                            .unwrap_or_else(|| "跳过".into()),
-                    };
-                    let size = item.size;
-                    let is_reg = item.is_registry();
 
                     ui.horizontal(|ui| {
                         ui.add_enabled_ui(can_select, |ui| {
                             ui.checkbox(&mut item.selected, "");
                         });
 
-                        ui.label(&display).on_hover_text(&hover);
+                        let path_str = item.path.to_string_lossy();
+                        ui.label(path_str.as_ref()).on_hover_text(path_str.as_ref());
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let color = match status {
-                                ItemStatus::Normal => egui::Color32::GRAY,
-                                ItemStatus::NeedsAdmin => egui::Color32::from_rgb(210, 153, 34),
-                                ItemStatus::Skipped => egui::Color32::from_rgb(248, 81, 73),
+                            let (text, color) = match item.status {
+                                ItemStatus::Normal => (item.status.label(), egui::Color32::GRAY),
+                                ItemStatus::NeedsAdmin => (
+                                    item.skip_reason.as_deref().unwrap_or("需管理员"),
+                                    egui::Color32::from_rgb(210, 153, 34),
+                                ),
+                                ItemStatus::Skipped => (
+                                    item.skip_reason.as_deref().unwrap_or("跳过"),
+                                    egui::Color32::from_rgb(248, 81, 73),
+                                ),
                             };
-                            ui.colored_label(color, status_text);
+                            ui.colored_label(color, text);
                             ui.add_space(8.0);
-                            if is_reg {
-                                ui.label("—");
-                            } else {
-                                ui.label(format_size(size));
-                            }
+                            ui.label(format_size(item.size));
                         });
                     });
                 }
@@ -747,7 +642,6 @@ impl eframe::App for ClearHelperApp {
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                 .show(ctx, |ui| {
                     let (count, size) = self.selected_stats();
-                    let has_reg = self.selected_has_registry();
                     ui.heading(format!("将删除 {} 个项目", count));
                     ui.label(format!("释放空间约: {}", format_size(size)));
                     ui.add_space(4.0);
@@ -755,12 +649,6 @@ impl eframe::App for ClearHelperApp {
                         egui::Color32::from_rgb(248, 81, 73),
                         "此操作不可撤销！回收站内容将永久删除。",
                     );
-                    if has_reg {
-                        ui.colored_label(
-                            egui::Color32::from_rgb(210, 153, 34),
-                            "含注册表项：清理前将自动备份到 %TEMP%\\bgxiong-reg-backup\\",
-                        );
-                    }
                     ui.separator();
                     ui.horizontal(|ui| {
                         if ui.button("确认删除").clicked() {

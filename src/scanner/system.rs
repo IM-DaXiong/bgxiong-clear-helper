@@ -90,12 +90,15 @@ fn scan_logs(
         }
 
         let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        items.push(JunkItem::file(
+        items.push(JunkItem {
             category,
-            path.to_path_buf(),
+            path: path.to_path_buf(),
             size,
-            ItemStatus::Normal,
-        ));
+            status: ItemStatus::Normal,
+            selected: false,
+            skip_reason: None,
+            is_recycle_bin: false,
+        });
 
         if items.len() % 200 == 0 {
             let _ = progress.send(ScanProgress {

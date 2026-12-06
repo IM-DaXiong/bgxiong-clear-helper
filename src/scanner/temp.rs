@@ -92,12 +92,15 @@ pub fn scan_directory_files(
             }
 
             let size = file_size(path);
-            items.push(JunkItem::file(
+            items.push(JunkItem {
                 category,
-                path.to_path_buf(),
+                path: path.to_path_buf(),
                 size,
                 status,
-            ));
+                selected: false,
+                skip_reason: None,
+                is_recycle_bin: false,
+            });
 
             if items.len() % 500 == 0 {
                 let _ = progress.send(ScanProgress {
@@ -130,14 +133,15 @@ pub fn scan_directory_files(
 }
 
 pub fn placeholder_admin(category: JunkCategory, path: &str) -> JunkItem {
-    let mut item = JunkItem::file(
+    JunkItem {
         category,
-        PathBuf::from(path),
-        0,
-        ItemStatus::NeedsAdmin,
-    );
-    item.skip_reason = Some("需要管理员权限才能扫描和清理".into());
-    item
+        path: PathBuf::from(path),
+        size: 0,
+        status: ItemStatus::NeedsAdmin,
+        selected: false,
+        skip_reason: Some("需要管理员权限才能扫描和清理".into()),
+        is_recycle_bin: false,
+    }
 }
 
 pub fn check_browser_path(path: &Path) -> ItemStatus {

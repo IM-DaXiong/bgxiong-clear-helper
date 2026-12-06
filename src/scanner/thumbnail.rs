@@ -28,12 +28,15 @@ pub fn scan_thumbnail_cache(
 
                 if name.starts_with("thumbcache_") && name.ends_with(".db") {
                     let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-                    items.push(JunkItem::file(
-                        JunkCategory::ThumbnailCache,
+                    items.push(JunkItem {
+                        category: JunkCategory::ThumbnailCache,
                         path,
                         size,
-                        ItemStatus::Normal,
-                    ));
+                        status: ItemStatus::Normal,
+                        selected: false,
+                        skip_reason: None,
+                        is_recycle_bin: false,
+                    });
                 }
             }
         }

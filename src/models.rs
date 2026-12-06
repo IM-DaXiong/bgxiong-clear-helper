@@ -13,9 +13,6 @@ pub enum JunkCategory {
     ChromeCache,
     WindowsUpdate,
     WindowsLogs,
-    AppCaches,
-    AppConfigs,
-    RegistryOrphans,
 }
 
 impl JunkCategory {
@@ -30,9 +27,6 @@ impl JunkCategory {
             JunkCategory::ChromeCache,
             JunkCategory::WindowsUpdate,
             JunkCategory::WindowsLogs,
-            JunkCategory::AppCaches,
-            JunkCategory::AppConfigs,
-            JunkCategory::RegistryOrphans,
         ]
     }
 
@@ -47,9 +41,6 @@ impl JunkCategory {
             JunkCategory::ChromeCache => "Chrome 缓存",
             JunkCategory::WindowsUpdate => "Windows 更新缓存",
             JunkCategory::WindowsLogs => "系统日志",
-            JunkCategory::AppCaches => "软件缓存",
-            JunkCategory::AppConfigs => "软件日志/崩溃",
-            JunkCategory::RegistryOrphans => "失效注册表",
         }
     }
 
@@ -60,7 +51,6 @@ impl JunkCategory {
                 | JunkCategory::Prefetch
                 | JunkCategory::WindowsUpdate
                 | JunkCategory::WindowsLogs
-                | JunkCategory::RegistryOrphans
         )
     }
 
@@ -70,76 +60,11 @@ impl JunkCategory {
                 "清理 Windows 更新缓存可能影响待安装更新，请确认无挂起更新后再清理。",
             ),
             JunkCategory::EdgeCache | JunkCategory::ChromeCache => {
-                Some("建议关闭浏览器后再清理。清理 Cookie/本地存储将退出网站登录。")
+                Some("建议关闭浏览器后再清理缓存。")
             }
-            JunkCategory::AppCaches => Some("建议关闭对应应用后再清理缓存。"),
-            JunkCategory::AppConfigs => {
-                Some("仅包含日志与崩溃转储等产物，不包含软件设置文件。")
-            }
-            JunkCategory::RegistryOrphans => Some(
-                "误删可能导致卸载项或启动快捷方式异常；清理前将自动备份为 .reg 文件。",
-            ),
             _ => None,
         }
     }
-
-    pub fn is_browser(self) -> bool {
-        matches!(self, JunkCategory::EdgeCache | JunkCategory::ChromeCache)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BrowserSubKind {
-    HttpCache,
-    GpuCache,
-    CodeCache,
-    MediaCache,
-    Cookies,
-    LocalStorage,
-}
-
-impl BrowserSubKind {
-    pub fn all() -> &'static [BrowserSubKind] {
-        &[
-            BrowserSubKind::HttpCache,
-            BrowserSubKind::GpuCache,
-            BrowserSubKind::CodeCache,
-            BrowserSubKind::MediaCache,
-            BrowserSubKind::Cookies,
-            BrowserSubKind::LocalStorage,
-        ]
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            BrowserSubKind::HttpCache => "HTTP 缓存",
-            BrowserSubKind::GpuCache => "GPU 缓存",
-            BrowserSubKind::CodeCache => "代码缓存",
-            BrowserSubKind::MediaCache => "媒体缓存",
-            BrowserSubKind::Cookies => "Cookie",
-            BrowserSubKind::LocalStorage => "本地存储",
-        }
-    }
-
-    pub fn short_label(self) -> &'static str {
-        match self {
-            BrowserSubKind::HttpCache => "HTTP",
-            BrowserSubKind::GpuCache => "GPU",
-            BrowserSubKind::CodeCache => "Code",
-            BrowserSubKind::MediaCache => "Media",
-            BrowserSubKind::Cookies => "Cookie",
-            BrowserSubKind::LocalStorage => "Storage",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum JunkTarget {
-    File(PathBuf),
-    RegistryKey {
-        key: String,
-        value_name: Option<String>,
-    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,7 +87,6 @@ impl ItemStatus {
 #[derive(Debug, Clone)]
 pub struct JunkItem {
     pub category: JunkCategory,
-    /// Display path (file path or registry key path).
     pub path: PathBuf,
     pub size: u64,
     pub status: ItemStatus,
@@ -170,37 +94,15 @@ pub struct JunkItem {
     pub skip_reason: Option<String>,
     /// Recycle bin aggregate item (empty path, use category-level clean).
     pub is_recycle_bin: bool,
-    pub browser_sub: Option<BrowserSubKind>,
-    pub app_name: Option<String>,
-    pub target: JunkTarget,
 }
 
 impl JunkItem {
-    pub fn file(category: JunkCategory, path: PathBuf, size: u64, status: ItemStatus) -> Self {
-        Self {
-            category,
-            path: path.clone(),
-            size,
-            status,
-            selected: false,
-            skip_reason: None,
-            is_recycle_bin: false,
-            browser_sub: None,
-            app_name: None,
-            target: JunkTarget::File(path),
-        }
-    }
-
     pub fn can_clean(&self, is_admin: bool) -> bool {
         match self.status {
             ItemStatus::Skipped => false,
             ItemStatus::NeedsAdmin => is_admin,
             ItemStatus::Normal => true,
         }
-    }
-
-    pub fn is_registry(&self) -> bool {
-        matches!(self.target, JunkTarget::RegistryKey { .. })
     }
 }
 

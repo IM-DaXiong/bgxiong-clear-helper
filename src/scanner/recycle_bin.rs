@@ -9,14 +9,15 @@ pub fn scan_recycle_bin() -> Vec<JunkItem> {
         return Vec::new();
     }
 
-    let mut item = JunkItem::file(
-        JunkCategory::RecycleBin,
-        PathBuf::from("回收站"),
+    vec![JunkItem {
+        category: JunkCategory::RecycleBin,
+        path: PathBuf::from("回收站"),
         size,
-        ItemStatus::Normal,
-    );
-    item.is_recycle_bin = true;
-    vec![item]
+        status: ItemStatus::Normal,
+        selected: false,
+        skip_reason: None,
+        is_recycle_bin: true,
+    }]
 }
 
 fn enumerate_recycle_bin() -> (usize, u64) {
